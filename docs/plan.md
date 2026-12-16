@@ -36,6 +36,26 @@ Prototipo visual aprobado: https://claude.ai/artifact/BZDAHvS5W6QZsM9VXhuTcR
 3. **CEC con su tele.** Cada marca lo implementa a su manera. Se prueba en la fase 2; si falla, plan B: app web en el móvil (la Pi sirve una página con los mismos botones).
 4. **DVD de vídeo "de tienda"** (carpetas VIDEO_TS) quedan fuera del alcance inicial: los discos de papá son de datos con AVI/MP4.
 
+### Resultado de la fase 0 (16-dic-2026)
+
+Prueba en la tele con 5 vídeos reales del pendrive (mpv 0.40, ffmpeg 7.1, sin escritorio):
+
+| Vídeo | Formato | Modo | CPU media (de 400 %) | Frames perdidos |
+|---|---|---|---|---|
+| AVI DivX 568x296 | MPEG-4 ASP + MP3 | software | 57 % | 0 |
+| MP4 720x306 | H.264 + AAC | software | 84 % | 0 |
+| MKV 1024x576 | H.264 + AAC 5.1 | software | 160 % | 0 |
+| MKV 1280x540 | H.264 + AAC | software | 209 % | 0 (por hardware: 163, a investigar) |
+| MKV 1920x1080 | H.264 + AC3 5.1, subtítulos ASS | software | 336 % | 40 %, a saltos |
+| MKV 1920x1080 | igual | hardware `v4l2m2m-copy` | 97 % | 5 |
+
+Conclusiones para el reproductor:
+- Imagen con `--vo=gpu --gpu-context=drm` como usuario `carlos`, sin sudo.
+- Sonido por HDMI hay que forzarlo: `--audio-device=alsa/plughw:CARD=vc4hdmi,DEV=0`.
+- `--hwdec=auto-safe` no activa el hardware aquí. Hasta 720p, software; 1080p H.264, `--hwdec=v4l2m2m-copy`. Elegir según resolución y códec.
+- Elegir la pista de subtítulos por idioma y nombre ("Español" completo antes que pistas de solo carteles o forzadas).
+- Primer arranque de mpv ~10 s (prepara la GPU), luego 2-4 s: tapar con la pantalla "Cargando…".
+
 ## 4. Fases
 
 Cada fase termina con algo que se puede probar en la tele.
