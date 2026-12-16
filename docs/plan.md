@@ -56,6 +56,12 @@ Conclusiones para el reproductor:
 - Elegir la pista de subtítulos por idioma y nombre ("Español" completo antes que pistas de solo carteles o forzadas).
 - Primer arranque de mpv ~10 s (prepara la GPU), luego 2-4 s: tapar con la pantalla "Cargando…".
 
+### Cambio a Raspberry Pi 3 (16-dic-2026)
+
+En la tele, la Pi 2 iba a tirones y con el sonido desfasado en el 1080p, así que se cambia por una Pi 3 (dvdpapa3, 192.168.1.152; Debian 13 de 64 bits, SD de 16 GB, WiFi y cable). Allí, con `--hwdec=v4l2m2m` (SIN `-copy`), los 5 vídeos van con 0 frames perdidos, el sonido sincronizado y un 20-25 % de CPU, incluido el 1080p. `v4l2m2m-copy` desfasaba el sonido 17 s: era la causa del problema en la Pi 2.
+
+Receta: `mpv --vo=gpu --gpu-context=drm --hwdec=v4l2m2m --audio-device=alsa/plughw:CARD=vc4hdmi,DEV=0`
+
 ## 4. Fases
 
 Cada fase termina con algo que se puede probar en la tele.
