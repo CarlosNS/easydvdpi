@@ -1,0 +1,16 @@
+# Mount USB sticks and data DVDs read-only under /media/dvdpapa/<device>, so the
+# player finds them by itself. systemd-mount is the way udev recommends to mount
+# from a rule (udev kills long-running RUN programs). The mount goes away when the
+# device is unplugged; for a DVD, when the disc is ejected.
+
+# USB sticks / disks (partitions or whole-disk filesystems)
+ACTION=="add", SUBSYSTEM=="block", KERNEL=="sd*", ENV{ID_FS_USAGE}=="filesystem", \
+  RUN+="/usr/bin/systemd-mount --no-block --automount=no --collect -o ro,nosuid,nodev,noexec $devnode /media/dvdpapa/%k"
+
+# DVD/CD: a disc was inserted
+ACTION=="change", SUBSYSTEM=="block", KERNEL=="sr[0-9]*", ENV{ID_CDROM_MEDIA}=="1", ENV{ID_FS_USAGE}=="filesystem", \
+  RUN+="/usr/bin/systemd-mount --no-block --automount=no --collect -o ro,nosuid,nodev,noexec $devnode /media/dvdpapa/%k"
+
+# DVD/CD: the disc was ejected
+ACTION=="change", SUBSYSTEM=="block", KERNEL=="sr[0-9]*", ENV{ID_CDROM_MEDIA}!="1", \
+  RUN+="/usr/bin/systemd-mount --umount /media/dvdpapa/%k"

@@ -1,0 +1,17 @@
+# Reads from the SD card, while the rest of the system starts, the big libraries the menu
+# needs (Mesa and LLVM, 200 MB; only the parts used). Opening the screen is then quick.
+[Unit]
+Description=Reproductor DVD papá: precarga
+DefaultDependencies=no
+After=systemd-remount-fs.service
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Service]
+Type=exec
+User=@USER@
+Environment=PYGAME_HIDE_SUPPORT_PROMPT=1
+ExecStart=/usr/bin/python3 -c "import ctypes; ctypes.CDLL('libEGL_mesa.so.0'); import pygame, pygame.font"
+
+[Install]
+WantedBy=sysinit.target

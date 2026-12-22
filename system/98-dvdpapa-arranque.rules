@@ -1,0 +1,2 @@
+# 'Arrancando…' on the TV as soon as there is a screen (scripts/instalar.sh installs it)
+ACTION=="add", SUBSYSTEM=="graphics", KERNEL=="fb0", RUN+="/bin/sh /usr/local/lib/dvdpapa/pantalla-arranque.sh"

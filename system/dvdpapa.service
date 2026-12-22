@@ -1,0 +1,33 @@
+# The player owns the TV screen (tty1) from boot. scripts/instalar.sh fills in
+# @USER@ and @DIR@ and installs it as /etc/systemd/system/dvdpapa.service.
+[Unit]
+Description=Reproductor DVD papá
+Conflicts=getty@tty1.service
+
+[Service]
+User=@USER@
+WorkingDirectory=@DIR@
+ExecStart=/usr/bin/python3 -m app --pantalla-completa
+Environment=PYTHONUNBUFFERED=1
+# No login session (PAMName): it has to wait for the network, 5 s more of black screen.
+# These groups give what it needs: screen, sound, remote, network and switching off.
+SupplementaryGroups=video render input audio cdrom netdev
+# port 80 for the phone's wifi page (see app/red.py)
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+Environment=PYGAME_HIDE_SUPPORT_PROMPT=1
+TTYPath=/dev/tty1
+# no TTYReset / TTYVTDisallocate: they would wipe the "Arrancando…" picture
+ExecStartPre=+/bin/touch /run/dvdpapa-arrancado
+StandardInput=tty
+StandardOutput=journal
+StandardError=journal
+# the menu first, the rest of the system after
+Nice=-5
+# if it ever crashes, papá sees it come back by itself
+Restart=always
+RestartSec=2
+# switching off never waits long for it
+TimeoutStopSec=10
+
+[Install]
+WantedBy=multi-user.target

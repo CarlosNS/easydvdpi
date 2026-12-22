@@ -1,0 +1,2 @@
+# scripts and the systemd unit break on the Pi with Windows line ends
+* text=auto eol=lf

@@ -1,0 +1,9 @@
+// Let the player (its user is in the netdev group) manage the network without a
+// password prompt: list wifi networks, join one, and create the temporary network
+// used to set it up from a phone. Installed by scripts/instalar.sh.
+polkit.addRule(function (action, subject) {
+    if (action.id.indexOf("org.freedesktop.NetworkManager.") === 0 &&
+        subject.isInGroup("netdev")) {
+        return polkit.Result.YES;
+    }
+});
