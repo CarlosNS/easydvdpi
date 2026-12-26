@@ -39,7 +39,7 @@ sudo udevadm control --reload-rules
 echo "== Arranque: la app ocupa la tele desde que se enciende"
 APP_DIR="$(pwd)"
 for unit in dvdpapa.service dvdpapa-precarga.service; do
-  sed -e "s|@USER@|$USER|" -e "s|@DIR@|$APP_DIR|" "system/$unit" \
+  sed -e "s|@USER@|$USER|" -e "s|@DIR@|$APP_DIR|g" "system/$unit" \
     | sudo tee "/etc/systemd/system/$unit" >/dev/null
 done
 sudo systemctl daemon-reload

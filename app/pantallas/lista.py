@@ -10,6 +10,7 @@ CARD_W, CARD_H, GAP = 372, 252, 26
 
 
 class Lista(Screen):
+    quiet = True
 
     def __init__(self, app, source, movies, focus=0):
         super().__init__(app)
@@ -38,34 +39,8 @@ class Lista(Screen):
             return
         n = len(self.movies)
         f = self.focus
-        low_power = self.app.power.low
-        if f == -2 and not low_power:    # the warning went away meanwhile
-            f = self.focus = -1
-        if f == -2:                      # 'Poca corriente', left of the internet chip
-            if a == T.DOWN:
-                f = self.first_row * COLS
-            elif a == T.RIGHT:
-                f = -1
-            elif a == T.OK:
-                from .corriente import Corriente
-                self.app.go(Corriente(self.app, self))
-                return
-            if f != self.focus:
-                self.focus = f
-                self.app.dirty = True
-            return
-        if f == -1:                      # the internet indicator at the top right
-            if a == T.DOWN:
-                f = self.first_row * COLS
-            elif a == T.LEFT and low_power:
-                f = -2
-            elif a == T.OK:
-                from .internet import Internet
-                self.app.go(Internet(self.app, self))
-                return
-            if f != self.focus:
-                self.focus = f
-                self.app.dirty = True
+        if f < 0:
+            self._chip_key(a)
             return
         if a == T.LEFT and f % COLS > 0:
             f -= 1
@@ -90,9 +65,39 @@ class Lista(Screen):
                 self._fix_scroll()
             self.app.dirty = True
 
+    def _chips(self):
+        """The pills at the top, from right to left: -1 internet, -2 'Poca corriente',
+        -3 'Versión nueva' (never with low power: it is no time to update)."""
+        if self.app.power.low:
+            return [-1, -2]
+        return [-1, -3] if self.app.updater.show_chip else [-1]
+
+    def _chip_key(self, a):
+        chips = self._chips()
+        f = self.focus if self.focus in chips else -1     # it may have gone meanwhile
+        at = chips.index(f)
+        if a == T.OK:
+            if f == -1:
+                from .internet import Internet as Next
+            elif f == -2:
+                from .corriente import Corriente as Next
+            else:
+                from .actualizaciones import Actualizaciones as Next
+            self.app.go(Next(self.app, self))
+            return
+        if a == T.DOWN:
+            f = self.first_row * COLS
+        elif a == T.LEFT:
+            f = chips[min(at + 1, len(chips) - 1)]
+        elif a == T.RIGHT:
+            f = chips[max(at - 1, 0)]
+        if f != self.focus:
+            self.focus = f
+            self.app.dirty = True
+
     @property
     def ok_help(self):
-        return {-1: "conectar a internet", -2: "ver qué pasa"}.get(self.focus, "ver la película")
+        return {-1: "conectar a internet", -2: "ver qué pasa", -3: "ver la versión nueva"}.get(self.focus, "ver la película")
 
     def draw(self, p):
         p.text("Elige una película", 56, 28, 52, E.TEXT, bold=True)
@@ -102,6 +107,9 @@ class Lista(Screen):
         if self.app.power.low:
             from .corriente import draw_chip as power_chip
             left = power_chip(p, left - 16, 26, self.focus == -2)
+        elif self.app.updater.show_chip:
+            from .actualizaciones import draw_chip as update_chip
+            left = update_chip(p, left - 16, 26, self.focus == -3)
         count = f"{self.source.name} · {n} película" + ("" if n == 1 else "s")
         w = p.text_width(count, 30)
         if 56 + p.text_width("Elige una película", 52, True) + 40 + w + 30 < left:

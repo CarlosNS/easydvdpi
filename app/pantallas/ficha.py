@@ -12,6 +12,7 @@ BUTTONS = [("play", "Ver película"), ("size", "Tamaño de los subtítulos"),
 
 
 class Ficha(Screen):
+    quiet = True
     ok_help = "aceptar"
 
     def __init__(self, app, lista, movie, focus=0):

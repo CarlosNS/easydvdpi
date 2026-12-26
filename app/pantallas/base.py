@@ -14,6 +14,8 @@ class Screen:
     keeps_screen = False
     # True while something moves on screen (spinner, bar), so it is redrawn every frame
     animated = False
+    # True where changing version by itself does not get in the way (app/actualizar.py)
+    quiet = False
     # True for the playback screen (the video covers or replaces the window)
     is_playback = False
 
@@ -22,6 +24,9 @@ class Screen:
 
     def on_enter(self):
         pass
+
+    def on_leave(self):
+        """Another screen takes its place, whatever the reason (also a stick pulled out)."""
 
     def on_action(self, action):
         pass

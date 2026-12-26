@@ -1,7 +1,7 @@
 """Fit a subtitle to a film by listening to pieces of it. Runs on its own, with the
 Python of the sync venv (numpy, webrtcvad):
 
-    python escucha.py film subtitle.srt out.srt
+    python escucha.py film subtitle.srt out.srt [pieces heard at the same time, 3]
 
 It listens to one minute out of every four, spread over the whole film (a slow drift
 only shows with pieces from both ends), and slides / stretches the subtitle until its
@@ -144,7 +144,7 @@ def decide(speech, heard, lines, quarters):
     return found, found[2] >= SURE or twice
 
 
-def main(film, sub, out):
+def main(film, sub, out, together=3):
     text = read_srt(sub)
     lines = spans(text)
     length = duration(film)
@@ -154,7 +154,7 @@ def main(film, sub, out):
     quarters = []
     for number, which in enumerate(ROUNDS, 1):
         todo = [m * PIECE for m in minutes if m % 4 == which]
-        with ThreadPoolExecutor(3) as pool:      # (a very short film may have empty rounds)
+        with ThreadPoolExecutor(int(together)) as pool:      # (a very short film may have empty rounds)
             jobs = {pool.submit(hear, film, s): s for s in todo}
             for k, job in enumerate(as_completed(jobs), 1):
                 a, got = jobs[job] * HZ, job.result()
@@ -173,4 +173,4 @@ def main(film, sub, out):
 
 
 if __name__ == "__main__":
-    sys.exit(main(*sys.argv[1:4]))
+    sys.exit(main(*sys.argv[1:5]))

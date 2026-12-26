@@ -93,6 +93,7 @@ class _Base(Screen):
 MENU = [("phone", "Con el móvil", "Lo más fácil"),
         ("remote", "Con el mando", "Teclado en la tele"),
         ("usb", "Con un pendrive", "Archivo wifi.txt"),
+        ("update", "Actualizaciones", ""),
         ("back", "Volver", "")]
 
 
@@ -125,6 +126,9 @@ class Internet(_Base):
                 self.app.go(Redes(self.app, self.back_to))
             elif what == "usb":
                 self.app.go(Pendrive(self.app, self.back_to))
+            elif what == "update":
+                from .actualizaciones import Actualizaciones
+                self.app.go(Actualizaciones(self.app, Internet(self.app, self.back_to, self.focus)))
             else:
                 self.app.go(self.back_to)
             return
@@ -146,7 +150,10 @@ class Internet(_Base):
         text = now + " Las películas funcionan igual sin internet; solo hace falta para las portadas" \
                      " y para buscar subtítulos."
         y += 20 + p.text_block(text, 64, y + 20, 1152, 30, E.TEXT_SOFT, line_h=1.35, max_lines=3)
-        y = self.buttons(p, [(m[1], m[2]) for m in MENU], self.focus, y + 26)
+        notes = {"update": f"Versión nueva: la {self.app.updater.available}"
+                 if self.app.updater.available else ""}
+        y = self.buttons(p, [(m[1], notes.get(m[0], m[2])) for m in MENU], self.focus, y + 16,
+                         h=60, gap=10)
         if self.saved:
             names = ", ".join(self.saved[:4]) + ("…" if len(self.saved) > 4 else "")
             p.text_block(f"Redes guardadas, que se usan solas: {names}.", 64, y + 2, 1152, 24,

@@ -1,5 +1,7 @@
 import os
 import tempfile
+import threading
+import time
 import types
 import unittest
 from unittest import mock
@@ -84,6 +86,76 @@ class DelaysTest(unittest.TestCase):
             self.assertEqual(sincro.Delays(d).data, {})
 
 
+@unittest.skipUnless(hasattr(os, "killpg"), "needs process groups")
+class CancelTest(unittest.TestCase):
+    def test_stops_the_program_and_what_it_started(self):
+        with tempfile.TemporaryDirectory() as d:
+            pid_file = os.path.join(d, "pid")
+            g = sincro.Progress()
+            ended = []
+            t = threading.Thread(target=lambda: ended.append(sincro._run_tool(
+                ["sh", "-c", f"sleep 60 & echo $! > {pid_file}; wait"], g)[0]))
+            t.start()
+            child = ""
+            while not child:
+                time.sleep(0.01)
+                if os.path.exists(pid_file):
+                    with open(pid_file) as f:
+                        child = f.read().strip()
+            g.cancel()
+            t.join(5)
+            self.assertEqual(len(ended), 1)
+            self.assertNotEqual(ended[0], 0)
+            for _ in range(100):
+                try:
+                    with open(f"/proc/{child}/stat") as f:
+                        if f.read().split()[2] == "Z":
+                            break
+                except OSError:
+                    break
+                time.sleep(0.02)
+            else:
+                self.fail("the child is still running")
+
+    def test_cancelled_before_it_starts(self):
+        g = sincro.Progress()
+        g.cancel()
+        with self.assertRaises(RuntimeError):
+            sincro._run_tool(["sleep", "60"], g)
+
+    def test_one_piece_at_a_time_from_a_disc(self):
+        self.assertTrue(sincro.on_disc("/media/dvdpapa/sr0/a.avi"))
+        self.assertFalse(sincro.on_disc("/media/dvdpapa/sda1/a.avi"))
+
+
+class FilmTest(unittest.TestCase):
+    def _screen(self):
+        from app.pantallas.reproduccion import Reproduccion
+        app = types.SimpleNamespace(player=mock.Mock(paused=True, position=5.0, duration=100.0),
+                                    settings={"sub_size": 1, "sub_background": True},
+                                    delays=mock.Mock(get=lambda k: 0.0))
+        s = Reproduccion(app, types.SimpleNamespace(title="P", parts=["x"], filename="x"), None)
+        s.mode, s.sync_progress = "adjust", sincro.Progress()
+        s.sync_job = types.SimpleNamespace(done=False)
+        return s
+
+    def test_ok_or_back_cancels_and_the_film_goes_on(self):
+        for key in (buscar.T.OK, buscar.T.BACK):
+            s = self._screen()
+            s.on_action(buscar.T.LEFT)
+            self.assertIsNotNone(s.sync_job)
+            s.on_action(key)
+            self.assertIsNone(s.sync_job)
+            self.assertTrue(s.sync_progress.cancelled)
+            s.app.player.set_pause.assert_called_with(False)
+            self.assertEqual(s.mode, "adjust")
+
+    def test_leaving_the_film_stops_it(self):
+        s = self._screen()
+        s.on_leave()
+        self.assertTrue(s.sync_progress.cancelled)
+
+
 class TrackTest(unittest.TestCase):
     def test_picture_subtitles_refused(self):
         with self.assertRaises(ValueError):
@@ -100,7 +172,7 @@ class _Job:
 
 
 class FlowTest(unittest.TestCase):
-    def _flow(self, note, sync_ok=True, answer=(buscar.T.OK,)):
+    def _flow(self, note, sync_ok=True, answer=(buscar.T.OK,), cancel=None):
         app = types.SimpleNamespace(sub_memory=mock.Mock(folder="x"))
         movie = types.SimpleNamespace(title="P", parts=["/v.mkv"], subtitle_files=[], chosen_sub=None)
         client = mock.Mock(available=True)
@@ -123,7 +195,8 @@ class FlowTest(unittest.TestCase):
                 for key in answer:
                     f.on_action(key)
             if f.state == "syncing":
-                self.assertEqual(f.on_action(buscar.T.BACK), None)   # cannot leave mid-way
+                if cancel:
+                    self.assertIsNone(f.on_action(cancel))
                 f.update()
         return f
 
@@ -133,6 +206,11 @@ class FlowTest(unittest.TestCase):
     def test_can_say_no(self):
         for keys in ((buscar.T.RIGHT, buscar.T.OK), (buscar.T.BACK,)):
             self.assertEqual(self._flow("Otra versión", answer=keys).finished, "/s/1.srt")
+
+    def test_cancelling_keeps_the_download(self):
+        for key in (buscar.T.OK, buscar.T.BACK):
+            f = self._flow("Otra versión", cancel=key)
+            self.assertEqual((f.finished, f.progress.cancelled), ("/s/1.srt", True))
 
     def test_exact_match_not_touched(self):
         self.assertEqual(self._flow("Encaja con tu archivo").finished, "/s/1.srt")

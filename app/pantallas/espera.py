@@ -40,6 +40,8 @@ def _disc_icon(p, cx, cy, size, colour):
 class Enchufa(Screen):
     """Nothing to read: ask to plug something in (or to insert a disc)."""
 
+    quiet = True
+
     def __init__(self, app, reason="none"):
         super().__init__(app)
         self.reason = reason

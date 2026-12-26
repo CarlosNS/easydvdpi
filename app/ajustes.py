@@ -24,6 +24,10 @@ class Settings:
         "sub_size": 2,          # index into estilo.SUB_SIZES ("Grande")
         "sub_background": True,  # dark box behind subtitles
         "menu_sounds": True,     # small key sounds in the menus
+        "update_auto": True,     # install new versions by itself (app/actualizar.py)
+        "update_day": 0,         # 0 = any day, 1 = Monday … 7 = Sunday
+        "update_hour": 4,
+        "update_last": 0,        # when it last did it (seconds, as time.time())
     }
 
     def __init__(self):
