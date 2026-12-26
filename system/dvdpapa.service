@@ -3,11 +3,14 @@
 [Unit]
 Description=Reproductor DVD papá
 Conflicts=getty@tty1.service
+# never give up restarting it
+StartLimitIntervalSec=0
 
 [Service]
 User=@USER@
 WorkingDirectory=@DIR@
-ExecStart=/usr/bin/python3 -m app --pantalla-completa
+# starts the newest version that works; @DIR@ is the one to fall back to
+ExecStart=/usr/bin/python3 @DIR@/lanzador.py --pantalla-completa
 Environment=PYTHONUNBUFFERED=1
 # No login session (PAMName): it has to wait for the network, 5 s more of black screen.
 # These groups give what it needs: screen, sound, remote, network and switching off.

@@ -11,6 +11,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -51,6 +52,23 @@ class Progress:
         self.round = 1
         self.done = 0.0              # 0..1 of this round
         self.round_at = time.monotonic()
+        self.cancelled = False
+        self._proc = None
+        self._lock = threading.Lock()
+
+    def cancel(self):
+        """Stop the work at once, from the screen."""
+        with self._lock:
+            self.cancelled = True
+            if self._proc:
+                _kill(self._proc)
+
+    def working(self, proc):
+        """The program that is doing the work now (None: none)."""
+        with self._lock:
+            self._proc = proc
+            if proc and self.cancelled:
+                _kill(proc)
 
     def feed(self, line):
         """A line of escucha.py: 'P <percent> <round>'."""
@@ -80,12 +98,33 @@ class Progress:
         return "Falta 1 minuto, más o menos" if minutes <= 1 else f"Faltan {minutes} minutos, más o menos"
 
 
+def _kill(proc):
+    """The program and the ffmpegs it has started: left alone, those would go on reading
+    the disc for minutes."""
+    try:
+        if hasattr(os, "killpg"):
+            os.killpg(proc.pid, signal.SIGKILL)      # its own group: start_new_session
+        else:
+            proc.kill()
+    except OSError:
+        pass            # it had just finished
+
+
+def on_disc(path):
+    """Is it on a CD/DVD? (mounted by system/99-dvdpapa-montaje.rules)"""
+    return re.match(r"/media/dvdpapa/sr\d+/", os.path.realpath(path)) is not None
+
+
 def _run_tool(cmd, progress):
-    """Run escucha.py, following its progress. Returns (exit code, output)."""
+    """Run escucha.py or ffmpeg, following its progress. Returns (exit code, output)."""
+    if progress and progress.cancelled:
+        raise RuntimeError("cancelled")
     proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True,
-                            encoding="utf-8", errors="replace")
-    timer = threading.Timer(TIMEOUT_S, proc.kill)
+                            encoding="utf-8", errors="replace", start_new_session=True)
+    timer = threading.Timer(TIMEOUT_S, _kill, [proc])
     timer.start()
+    if progress:
+        progress.working(proc)
     lines = []
     try:
         for line in proc.stdout:
@@ -95,6 +134,8 @@ def _run_tool(cmd, progress):
         return proc.wait(), "".join(lines)
     finally:
         timer.cancel()
+        if progress:
+            progress.working(None)
 
 
 def sync(video, sub_path, out=None, progress=None):
@@ -107,15 +148,17 @@ def sync(video, sub_path, out=None, progress=None):
     source = sub_path
     if not sub_path.lower().endswith(".srt"):
         source = out + ".original.srt"
-        extract_embedded(sub_path, "s:0", source)       # .ass, .vtt… read as .srt
+        extract_embedded(sub_path, "s:0", source, progress)       # .ass, .vtt… read as .srt
     cmd = [exe, os.path.join(os.path.dirname(os.path.abspath(__file__)), "escucha.py"),
            video, source, out]
+    if on_disc(video):
+        cmd.append("1")      # one piece at a time: a disc is very slow jumping between three
     if sys.platform.startswith("linux") and shutil.which("nice"):
         cmd = ["nice", "-n", "10"] + cmd      # never fight the menus for the CPU
     try:
         code, log = _run_tool(cmd, progress)
     finally:
-        if source != sub_path:
+        if source != sub_path and os.path.exists(source):
             os.remove(source)
     result = re.search(r"^R (\S+) (\S+)", log, re.M)
     if code != 0 or not result:
@@ -123,11 +166,12 @@ def sync(video, sub_path, out=None, progress=None):
     return {"path": out, "offset": float(result[1]), "scale": float(result[2])}
 
 
-def extract_embedded(video, ff_index, out):
-    """Copy a text subtitle track out of the film (mkv/mp4) into an .srt file."""
-    r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", video, "-map", f"0:{ff_index}", out],
-                       capture_output=True, text=True, timeout=120)
-    if r.returncode != 0 or not os.path.exists(out):
+def extract_embedded(video, ff_index, out, progress=None):
+    """Copy a text subtitle track out of the film (mkv/mp4) into an .srt file. It has to
+    read the whole film: minutes from a disc."""
+    code, _ = _run_tool(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", video,
+                         "-map", f"0:{ff_index}", out], progress)
+    if code != 0 or not os.path.exists(out):
         raise RuntimeError("no se ha podido sacar la pista de subtítulos")
     return out
 
@@ -143,7 +187,7 @@ def sync_track(video, track, progress=None):
     os.makedirs(folder, exist_ok=True)
     base = re.sub(r"[^\w.-]+", "_", os.path.splitext(os.path.basename(video))[0])[:60]
     raw = os.path.join(folder, f"{base}.pista{track['ff-index']}.srt")
-    extract_embedded(video, track["ff-index"], raw)
+    extract_embedded(video, track["ff-index"], raw, progress)
     return sync(video, raw, progress=progress)
 
 

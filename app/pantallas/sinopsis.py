@@ -9,6 +9,7 @@ SIZE, STEP, WIDTH, BOTTOM = 36, 50, 1152, 632
 
 
 class Sinopsis(Screen):
+    quiet = True
     def __init__(self, app, back_to, movie):
         super().__init__(app)
         self.back_to = back_to

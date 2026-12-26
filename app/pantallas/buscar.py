@@ -15,6 +15,7 @@ ASK_LINES = ["Así las frases salen justo cuando hablan.",
              "Tengo que escuchar trozos de la película y tarda un poco."]
 ASK_CHOICES = [("Sí, ajustarlos", "Un par de minutos"),
                ("No, ponerlos ya", "Se pueden ajustar luego")]
+CANCEL_SYNC = "Cancelar y ponerlos sin ajustar"
 ASK_HELP = [("Flechas", "elegir"), ("OK", "aceptar"), ("Atrás", "ponerlos sin ajustar")]
 
 
@@ -44,7 +45,7 @@ class SearchFlow:
 
     def update(self):
         """Returns True when something on screen changed."""
-        if self.state == "syncing" and self._shown != (self.progress.percent, self.progress.text):
+        if self.state == "syncing" and self.job and self._shown != (self.progress.percent, self.progress.text):
             self._shown = (self.progress.percent, self.progress.text)
             if not self.job.done:
                 return True
@@ -85,6 +86,11 @@ class SearchFlow:
         self.job = subtitulos.Job(sincro.sync, self.movie.parts[0], self._downloaded, None,
                                   self.progress)
 
+    def cancel_sync(self):
+        if self.state == "syncing" and self.job:
+            self.job = None
+            self.progress.cancel()
+
     def _use(self, path):
         self.app.sub_memory.set(self.movie, path)
         self.movie.chosen_sub = path
@@ -94,8 +100,12 @@ class SearchFlow:
 
     def on_action(self, a):
         """Returns 'close' when the flow should end."""
-        if a == T.BACK and self.state == "syncing":
-            return None      # leaving now would throw the download away
+        if self.state == "syncing":
+            if a in (T.OK, T.BACK):      # the download is not lost: used as it came
+                self.cancel_sync()
+                self.done_text = "Subtítulos puestos sin ajustar"
+                self._use(self._downloaded)
+            return None
         if self.state == "asking":
             if a in (T.LEFT, T.RIGHT):
                 self.ask_focus = 0 if a == T.LEFT else 1
@@ -145,7 +155,12 @@ class Buscar(Screen):
 
     @property
     def help_parts(self):
+        if self.flow.state == "syncing":
+            return [("OK", "cancelar")]
         return ASK_HELP if self.flow.state == "asking" else None
+
+    def on_leave(self):
+        self.flow.cancel_sync()
 
     def update(self, dt):
         self.t += dt
@@ -173,6 +188,8 @@ class Buscar(Screen):
             p.box(64, 290, max(36, 1152 * f.progress.percent / 100), 36, E.YELLOW, radius=18)
             p.text(f"{f.progress.percent} %", 64, 350, 42, E.TEXT, bold=True)
             p.text(f.progress.text, 1216, 354, 34, E.TEXT_SOFT, anchor="topright")
+            p.box(64, 450, 1152, 90, E.YELLOW, radius=14, border=4, border_color=E.TEXT)
+            p.text(CANCEL_SYNC, 640, 495, 38, E.ON_YELLOW, bold=True, anchor="center")
         elif f.busy_text:
             p.spinner(112, 250, 40, 7, self.t)
             p.text(f.busy_text, 186, 250, 42, E.TEXT, anchor="midleft")

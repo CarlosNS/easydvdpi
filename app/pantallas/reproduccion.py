@@ -18,7 +18,7 @@ from .. import teclas as T
 from ..progreso import film_key
 from ..subtitulos import Job
 from .base import Screen
-from .buscar import ASK_CHOICES, ASK_LINES, ASK_TITLE, SearchFlow
+from .buscar import ASK_CHOICES, ASK_LINES, ASK_TITLE, CANCEL_SYNC, SearchFlow
 
 MENU = ["pause", "size", "adjust", "search", "exit"]
 ADJUST = ["earlier", "auto", "later"]
@@ -188,8 +188,10 @@ class Reproduccion(Screen):
 
     def _adjust_key(self, a):
         p = self.app.player
-        if self.sync_job:
-            return                                   # listening: about a minute
+        if self.sync_job:                            # listening: slow with a disc
+            if a in (T.OK, T.BACK):
+                self._cancel_sync()
+            return
         if a == T.LEFT:
             self.adjust_focus = max(0, self.adjust_focus - 1)
         elif a == T.RIGHT:
@@ -226,6 +228,19 @@ class Reproduccion(Screen):
             self.sync_job = Job(sincro.sync_track, video, track, self.sync_progress)
             self._refresh(force=True)
         p.get_property("current-tracks/sub", got)
+
+    def _cancel_sync(self):
+        self.sync_job = None
+        self.sync_progress.cancel()
+        self.app.player.set_pause(self.was_paused)
+        self.sync_note = "Cancelado. Los subtítulos siguen como estaban."
+
+    def on_leave(self):
+        """Nothing goes on reading the disc once the film is closed."""
+        if self.sync_job:
+            self.sync_progress.cancel()
+        if self.search:
+            self.search.cancel_sync()
 
     def _sync_done(self):
         job, self.sync_job = self.sync_job, None
@@ -328,9 +343,7 @@ class Reproduccion(Screen):
             self._draw_adjust(sc)
         else:
             if p.paused:
-                w = osd.text_width("En pausa", 44) + 72
-                sc.box(640 - w / 2, 40, w, 44 * 1.2 + 28, (0, 0, 0), 0.8, radius=14)
-                sc.text("En pausa", 640, 40 + (44 * 1.2 + 28) / 2, 44, E.TEXT, True, anchor=5)
+                self._draw_pause(sc)
             if self.mode == "menu":
                 self._draw_menu(sc)
         if self.notice:
@@ -339,6 +352,13 @@ class Reproduccion(Screen):
             sc.box(1240 - w, 34, w, h, E.YELLOW, radius=16)
             sc.text(self.notice, 1240 - w / 2, 34 + h / 2, 34, E.ON_YELLOW, True, anchor=5)
         return sc.ass()
+
+    def _draw_pause(self, sc):
+        """Big sign in the middle; it also fits above the menu bar."""
+        sc.circle(640, 360, 122, E.TEXT)
+        sc.circle(640, 360, 114, E.BG)
+        for x in (640 - 54, 640 + 16):
+            sc.box(x, 360 - 58, 38, 116, E.YELLOW, radius=8)
 
     def _draw_menu(self, sc):
         p = self.app.player
@@ -421,8 +441,13 @@ class Reproduccion(Screen):
         step = f"{STEP_S:.1f}".replace(".", ",")
         labels = [f"Antes ({step} s)", "Sincronizar solo", f"Después ({step} s)"]
         col_w = (1280 - 96 - 2 * 18) / 3
+        if self.sync_job:
+            sc.box(48, 150, 420, 92, E.YELLOW, radius=14, border=4, border_rgb=E.TEXT)
+            sc.text("Cancelar", 258, 196, 36, E.ON_YELLOW, True, anchor=5)
+            sc.text("Pulsa OK para dejarlo.", 490, 196, 30, E.TEXT_SOFT, False, anchor=4)
+            labels = []
         for i, label in enumerate(labels):
-            on = i == self.adjust_focus and not self.sync_job
+            on = i == self.adjust_focus
             bg, fg, ring = look(on)
             x = 48 + i * (col_w + 18)
             sc.box(x, 150, col_w, 92, bg, radius=14, border=4 if ring else 0, border_rgb=ring)
@@ -459,6 +484,8 @@ class Reproduccion(Screen):
             sc.box(64, 290, max(36, 1152 * f.progress.percent / 100), 36, E.YELLOW, radius=18)
             sc.text(f"{f.progress.percent} %", 64, 350, 42, E.TEXT, True)
             sc.text(f.progress.text, 1216, 354, 34, E.TEXT_SOFT, False, anchor=9)
+            sc.box(64, 450, 1152, 90, E.YELLOW, radius=14, border=4, border_rgb=E.TEXT)
+            sc.text(CANCEL_SYNC, 640, 495, 38, E.ON_YELLOW, True, anchor=5)
         elif f.busy_text:
             dots = "." * (1 + int(self.t * 2) % 3)
             sc.text(f.busy_text.rstrip("…") + dots, 64, 250, 42, E.TEXT, False, anchor=4)

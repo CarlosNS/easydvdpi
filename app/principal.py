@@ -11,6 +11,7 @@ from . import ajustes
 from . import estilo as E
 from . import medios
 from . import teclas as T
+from .actualizar import QUIET_S, Updater
 from .pantallas.base import draw_help
 from .pantallas.espera import Enchufa, Leyendo
 from .reproductor import Player, tv_sound_device
@@ -93,6 +94,10 @@ class App:
         self.net_monitor = red.Monitor(self.net, on_change=lambda: setattr(self, "dirty", True))
         from .corriente import Monitor as PowerMonitor
         self.power = PowerMonitor(on_change=lambda: setattr(self, "dirty", True))
+        self.updater = Updater(self.settings, lambda: self.net_monitor.status["online"],
+                               on_change=lambda: setattr(self, "dirty", True))
+        self.relaunch = False      # start again (with the new version) after closing
+        self.last_key = time.monotonic()
         from .ui import Painter
         self.painter = Painter(self.surface)
 
@@ -160,6 +165,8 @@ class App:
 
     # --- navigation -----------------------------------------------------------
     def go(self, screen):
+        if self.screen is not None and self.screen is not screen:
+            self.screen.on_leave()
         if self.screen is not None and self.screen.is_playback and not screen.is_playback:
             self.screen.save_progress()
             self._cover_gap(screen)
@@ -213,6 +220,18 @@ class App:
         from .pantallas.apagar import power_off
         return not self.headless and power_off()
 
+    def restart(self):
+        """Close and start again; lanzador.py picks the version to use."""
+        self.relaunch = True
+        self.running = False
+
+    def _update(self, now):
+        quiet = self.screen is not None and self.screen.quiet
+        self.updater.tick(now, quiet)
+        if self.updater.ready and quiet and now - self.last_key > QUIET_S:
+            from .pantallas.actualizaciones import Actualizando
+            self.go(Actualizando(self, self.screen))
+
     def _after_playback(self):
         self.sounds.open()
         if self.surface is None:
@@ -261,6 +280,7 @@ class App:
     # --- loop -----------------------------------------------------------------
     def handle_action(self, action):
         screen = self.screen
+        self.last_key = time.monotonic()
         if not screen:
             return
         before = _look(screen)
@@ -313,6 +333,7 @@ class App:
                 self.notice(msg)
         if self.screen:
             self.screen.update(dt)
+        self._update(now)
         if self.notice_text and now >= self.notice_until:
             self.notice_text = ""
             self.dirty = True
@@ -393,6 +414,9 @@ class App:
                 clock.tick(fps)
         if self.screen is not None and self.screen.is_playback:
             self.screen.save_progress()
+        self.screen.on_leave()
         self.player.stop()
         self.sounds.close()
+        if self.relaunch and self.console and self.surface is not None:
+            self._release_display()      # "Actualizando…" stays on the TV until it is back
         pygame.quit()

@@ -120,6 +120,11 @@ def main():
     screen.adjust_focus = 1
     shot("8-ajustar-escuchando")
     screen.sync_job = None
+    app.player.paused = True
+    screen.mode = None
+    screen.on_action(T.OK)
+    shot("8b-pausa-con-menu")
+    app.player.paused = False
     screen._close_menu()
     screen.on_action(T.RIGHT)         # straight to the timeline
     screen.on_action(T.RIGHT)

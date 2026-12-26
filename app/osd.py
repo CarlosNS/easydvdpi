@@ -52,6 +52,16 @@ class Scene:
             f"{{\\an7\\pos(0,0)\\bord0\\shad0\\1c{colour(rgb)}\\1a{alpha(opacity)}\\p1}}"
             + rounded_rect(x, y, w, h, radius) + "{\\p0}")
 
+    def circle(self, cx, cy, r, rgb, opacity=1.0):
+        k = r * 0.5523       # four Bézier curves with this handle make a circle
+        self.events.append(
+            f"{{\\an7\\pos(0,0)\\bord0\\shad0\\1c{colour(rgb)}\\1a{alpha(opacity)}\\p1}}"
+            + f"m {cx} {cy - r:.1f} "
+            + f"b {cx + k:.1f} {cy - r:.1f} {cx + r:.1f} {cy - k:.1f} {cx + r:.1f} {cy} "
+            + f"b {cx + r:.1f} {cy + k:.1f} {cx + k:.1f} {cy + r:.1f} {cx} {cy + r:.1f} "
+            + f"b {cx - k:.1f} {cy + r:.1f} {cx - r:.1f} {cy + k:.1f} {cx - r:.1f} {cy} "
+            + f"b {cx - r:.1f} {cy - k:.1f} {cx - k:.1f} {cy - r:.1f} {cx} {cy - r:.1f}" + "{\\p0}")
+
     def text(self, txt, x, y, size, rgb, bold=False, anchor=7, outline=0):
         """anchor: ASS numpad position (7 top-left, 8 top-centre, 4 middle-left, 5 centre…)."""
         bord = f"\\bord{outline}\\3c&H000000&" if outline else "\\bord0"
